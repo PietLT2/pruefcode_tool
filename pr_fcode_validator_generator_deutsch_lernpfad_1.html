@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prüfcode-Validator & Generator – Deutsch-Lernpfad</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            forest: {
+              900: '#134e43',
+              800: '#1A6B5A',
+              700: '#2A9475',
+              50: '#F4F7F5',
+            },
+            sun: '#E8A020',
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-forest-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Kopfzeile -->
+  <header class="bg-forest-800 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="text-3xl select-none" aria-hidden="true">🦊</span>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold leading-tight">Prüfcode-Validator & Generator</h1>
+          <p class="text-xs sm:text-sm text-emerald-100/90">Deutsch-Lernpfad 7b · Zwischenstände & Exit-Tickets prüfen und neu signieren</p>
+        </div>
+      </div>
+
+      <!-- Modus-Umschalter -->
+      <div class="flex bg-forest-900/70 p-1 rounded-xl border border-white/15">
+        <button id="modeBtnZs" type="button" onclick="setMode('zwischenstand')"
+          class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-forest-900 shadow-sm">
+          📦 Zwischenstand (.json / .txt)
+        </button>
+        <button id="modeBtnExit" type="button" onclick="setMode('exit')"
+          class="px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all text-emerald-100 hover:text-white">
+          🎟 Exit-Ticket (.txt)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hauptbereich -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
+
+    <!-- Status-Banner -->
+    <section id="statusCard" class="bg-white rounded-2xl p-5 shadow-sm border-2 border-slate-200 transition-colors">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-start gap-3.5">
+          <div id="statusIcon" class="w-12 h-12 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center text-2xl font-bold shrink-0">
+            ?
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="statusTitle" class="text-lg font-bold text-slate-900">Bereit zur Prüfung</h2>
+              <span id="statusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                Keine Daten geladen
+              </span>
+            </div>
+            <p id="statusDesc" class="text-sm text-slate-600 mt-1">
+              Lade eine Zwischenstands-Datei hoch oder füge den Inhalt unten in das Textfeld ein.
+            </p>
+          </div>
+        </div>
+
+        <!-- Code-Vergleichsboxen -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 min-w-[205px]">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Aktueller Code in Datei</div>
+            <div class="flex items-center justify-between gap-2 mt-1">
+              <code id="currentCodeDisplay" class="font-mono text-base font-bold text-slate-800 select-all">—</code>
+              <button type="button" onclick="copyTextValue(document.getElementById('currentCodeDisplay').textContent, 'Aktueller Code kopiert')"
+                class="text-xs px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium">
+                Kopieren
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 min-w-[205px]">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">Legitimer Prüfcode</div>
+            <div class="flex items-center justify-between gap-2 mt-1">
+              <code id="validCodeDisplay" class="font-mono text-base font-bold text-emerald-900 select-all">—</code>
+              <button type="button" onclick="copyTextValue(document.getElementById('validCodeDisplay').textContent, 'Legitimer Prüfcode kopiert')"
+                class="text-xs px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-medium">
+                Kopieren
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Zwei-Spalten-Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Linke Spalte: Eingabe & Rohtext-Editor -->
+      <div class="lg:col-span-7 space-y-5">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-bold text-slate-900 text-base">1. Datei laden oder Rohtext bearbeiten</h3>
+            <div class="flex items-center gap-2">
+              <label for="saltInput" class="text-xs font-semibold text-slate-500">Salt:</label>
+              <input id="saltInput" type="text" value="OSAW-7b-Fabel-2026" oninput="analyzeInput()"
+                class="font-mono text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-forest-700 focus:outline-none w-44">
+            </div>
+          </div>
+
+          <!-- Drag & Drop Zone -->
+          <div id="dropZone"
+            class="border-2 border-dashed border-slate-300 hover:border-forest-700 bg-slate-50/70 hover:bg-emerald-50/40 rounded-xl p-4 text-center cursor-pointer transition-colors"
+            onclick="document.getElementById('fileInput').click()">
+            <input id="fileInput" type="file" accept=".json,.txt,application/json,text/plain" class="hidden" onchange="handleFileSelect(event)">
+            <p class="text-sm font-semibold text-slate-700">📂 Datei hierher ziehen oder klicken zum Auswählen</p>
+            <p id="fileNameLabel" class="text-xs text-slate-500 mt-1">Unterstützt .json und .txt Dateien aus dem Deutsch-Lernpfad</p>
+          </div>
+
+          <!-- Textarea für Dateiinhalt -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="rawInput" class="text-xs font-semibold text-slate-600">Datei-Inhalt (JSON bzw. Abgabe-Text)</label>
+              <div class="flex gap-2">
+                <button type="button" onclick="loadExampleData()" class="text-xs text-forest-800 hover:underline font-medium">Beispiel laden</button>
+                <span class="text-slate-300">|</span>
+                <button type="button" onclick="clearAll()" class="text-xs text-rose-600 hover:underline font-medium">Leeren</button>
+              </div>
+            </div>
+            <textarea id="rawInput" rows="12" oninput="analyzeInput()" placeholder='Füge hier den Inhalt der Zwischenstands-Datei ({"typ":"lernpfad-zwischenstand",...}) oder Exit-Ticket-Datei ein...'
+              class="w-full font-mono text-xs leading-relaxed p-3 rounded-xl border border-slate-300 focus:border-forest-700 focus:ring-2 focus:ring-forest-700/20 focus:outline-none bg-slate-50 focus:bg-white"></textarea>
+          </div>
+
+          <!-- Optionen & Aktionsbuttons -->
+          <div class="pt-1 border-t border-slate-100 space-y-3">
+            <label id="strictFormatWrap" class="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
+              <input id="strictFormatCb" type="checkbox" class="w-4 h-4 rounded accent-forest-700">
+              <span>Auf striktes <code class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">zsExportFile()</code>-Format normieren (entfernt Zusatzfelder wie <code class="font-mono text-xs bg-slate-100 px-1 rounded">v</code> / <code class="font-mono text-xs bg-slate-100 px-1 rounded">name</code> auf oberster Ebene)</span>
+            </label>
+
+            <div class="flex flex-wrap gap-2.5">
+              <button id="repairBtn" type="button" onclick="repairAndUpdate()" disabled
+                class="px-4 py-2.5 rounded-xl bg-forest-700 hover:bg-forest-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm transition-colors">
+                🔧 Prüfcode aktualisieren / reparieren
+              </button>
+              <button id="copyAllBtn" type="button" onclick="copyRawOutput()" disabled
+                class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-forest-900 border-2 border-forest-700 font-semibold text-sm transition-colors">
+                📋 Ergebnis kopieren
+              </button>
+              <button id="downloadBtn" type="button" onclick="downloadOutput()" disabled
+                class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-slate-950 font-semibold text-sm shadow-sm transition-colors">
+                ⬇ Datei herunterladen
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rechte Spalte: Detail-Analyse & Innerer Daten-Editor -->
+      <div class="lg:col-span-5 space-y-5">
+
+        <!-- Metadaten & Inhalt -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+          <h3 class="font-bold text-slate-900 text-base">2. Analyse & Metadaten</h3>
+          <div id="metaContainer" class="text-sm text-slate-500">
+            Noch keine Datei analysiert.
+          </div>
+        </div>
+
+        <!-- Innerer daten-Editor (nur für Zwischenstand) -->
+        <div id="innerEditorCard" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-bold text-slate-900 text-base">3. Innerer <code class="font-mono text-sm text-forest-800">daten</code>-Inhalt (optional)</h3>
+            <button id="applyInnerBtn" type="button" onclick="applyInnerDataChanges()" disabled
+              class="text-xs px-3 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-900 disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold transition-colors">
+              Änderung übernehmen & Code neu berechnen
+            </button>
+          </div>
+          <p class="text-xs text-slate-500">
+            Hier wird das eingebettete JSON aus <code class="font-mono">daten</code> lesbar angezeigt. Wenn du hier Werte anpasst (z. B. Name, <code class="font-mono">nta</code> oder Etappen) und auf „Änderung übernehmen“ klickst, wird es kompakt serialisiert und mit dem neuen Prüfcode versehen.
+          </p>
+          <textarea id="innerJsonInput" rows="11" placeholder="Wird automatisch gefüllt, sobald ein gültiges Zwischenstands-JSON geladen ist..."
+            class="w-full font-mono text-xs leading-relaxed p-3 rounded-xl border border-slate-300 focus:border-forest-700 focus:outline-none bg-slate-50 focus:bg-white"></textarea>
+          <div id="innerJsonErr" class="hidden text-xs font-semibold text-rose-600"></div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Toast-Container -->
+  <div id="toastBox" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <footer class="text-center text-xs text-slate-500 py-5 px-4">
+    Kompatibel mit <code class="font-mono">inde5.html</code> (Deutsch-Lernpfad Klasse 7b) · Lokale Berechnung im Browser ohne Serverübertragung.
+  </footer>
+
+  <script>
+    // ================= HASH-LOGIK AUS INDE5.HTML =================
+    const DEFAULT_SALT = "OSAW-7b-Fabel-2026";
+
+    function cyrb53(str, seed = 0) {
+      let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+      for (let i = 0, ch; i < str.length; i++) {
+        ch = str.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+    }
+
+    function pruefcode(body, salt) {
+      const activeSalt = (salt !== undefined && salt !== null && salt !== "") ? salt : DEFAULT_SALT;
+      return cyrb53(activeSalt + "|" + body).toString(36).toUpperCase().padStart(11, "0").slice(0, 11);
+    }
+
+    // ================= ZUSTAND =================
+    let currentMode = "zwischenstand"; // "zwischenstand" | "exit"
+    let loadedFileName = "";
+    let lastAnalysis = null;
+
+    // ================= UI HELFER =================
+    function showToast(msg, type = "info") {
+      const box = document.getElementById("toastBox");
+      const colors = {
+        good: "bg-emerald-800 text-white",
+        bad: "bg-rose-700 text-white",
+        info: "bg-slate-800 text-white"
+      };
+      const el = document.createElement("div");
+      el.className = `px-4 py-2.5 rounded-xl text-sm font-semibold shadow-lg transition-opacity ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function copyTextValue(text, successMsg = "Kopiert!") {
+      if (!text || text === "—") return;
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast(successMsg, "good");
+      } catch (e) {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(text).then(() => showToast(successMsg, "good"));
+        }
+      }
+      ta.remove();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      const btnZs = document.getElementById("modeBtnZs");
+      const btnExit = document.getElementById("modeBtnExit");
+      const strictWrap = document.getElementById("strictFormatWrap");
+      const innerCard = document.getElementById("innerEditorCard");
+
+      if (mode === "zwischenstand") {
+        btnZs.className = "px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-forest-900 shadow-sm";
+        btnExit.className = "px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all text-emerald-100 hover:text-white";
+        strictWrap.classList.remove("hidden");
+        innerCard.classList.remove("hidden");
+      } else {
+        btnExit.className = "px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all bg-white text-forest-900 shadow-sm";
+        btnZs.className = "px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all text-emerald-100 hover:text-white";
+        strictWrap.classList.add("hidden");
+        innerCard.classList.add("hidden");
+      }
+      analyzeInput();
+    }
+
+    // ================= DRAG & DROP / DATEI-UPLOAD =================
+    const dropZone = document.getElementById("dropZone");
+    dropZone.addEventListener("dragover", e => {
+      e.preventDefault();
+      dropZone.classList.add("border-forest-700", "bg-emerald-50/70");
+    });
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("border-forest-700", "bg-emerald-50/70");
+    });
+    dropZone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropZone.classList.remove("border-forest-700", "bg-emerald-50/70");
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) readUploadedFile(file);
+    });
+
+    function handleFileSelect(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (file) readUploadedFile(file);
+      ev.target.value = "";
+    }
+
+    function readUploadedFile(file) {
+      loadedFileName = file.name;
+      document.getElementById("fileNameLabel").textContent = `Geladene Datei: ${file.name} (${Math.round(file.size / 1024 * 10) / 10} KB)`;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || "");
+        document.getElementById("rawInput").value = text;
+        // Automatische Modus-Erkennung bei eindeutigem Inhalt
+        const trimmed = text.trim();
+        if (trimmed.startsWith("{")) {
+          setMode("zwischenstand");
+        } else if (trimmed.includes("PRÜFCODE:") || trimmed.includes("DEUTSCH-LERNPFAD")) {
+          setMode("exit");
+        } else {
+          analyzeInput();
+        }
+        showToast(`Datei „${file.name}“ geladen.`, "info");
+      };
+      reader.readAsText(file, "utf-8");
+    }
+
+    // ================= KERNANALYSE =================
+    function analyzeInput() {
+      const raw = document.getElementById("rawInput").value;
+      const salt = document.getElementById("saltInput").value;
+      const statusCard = document.getElementById("statusCard");
+      const statusIcon = document.getElementById("statusIcon");
+      const statusTitle = document.getElementById("statusTitle");
+      const statusBadge = document.getElementById("statusBadge");
+      const statusDesc = document.getElementById("statusDesc");
+      const curDisp = document.getElementById("currentCodeDisplay");
+      const valDisp = document.getElementById("validCodeDisplay");
+      const metaContainer = document.getElementById("metaContainer");
+      const innerInput = document.getElementById("innerJsonInput");
+      const innerErr = document.getElementById("innerJsonErr");
+
+      const repairBtn = document.getElementById("repairBtn");
+      const copyAllBtn = document.getElementById("copyAllBtn");
+      const downloadBtn = document.getElementById("downloadBtn");
+      const applyInnerBtn = document.getElementById("applyInnerBtn");
+
+      innerErr.classList.add("hidden");
+
+      if (!raw.trim()) {
+        lastAnalysis = null;
+        statusCard.className = "bg-white rounded-2xl p-5 shadow-sm border-2 border-slate-200 transition-colors";
+        statusIcon.className = "w-12 h-12 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center text-2xl font-bold shrink-0";
+        statusIcon.textContent = "?";
+        statusTitle.textContent = "Bereit zur Prüfung";
+        statusBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600";
+        statusBadge.textContent = "Keine Daten geladen";
+        statusDesc.textContent = "Lade eine Zwischenstands-Datei hoch oder füge den Inhalt unten in das Textfeld ein.";
+        curDisp.textContent = "—";
+        valDisp.textContent = "—";
+        metaContainer.innerHTML = `<p class="text-slate-500">Noch keine Datei analysiert.</p>`;
+        innerInput.value = "";
+        repairBtn.disabled = true;
+        copyAllBtn.disabled = true;
+        downloadBtn.disabled = true;
+        applyInnerBtn.disabled = true;
+        return;
+      }
+
+      copyAllBtn.disabled = false;
+      downloadBtn.disabled = false;
+
+      if (currentMode === "zwischenstand") {
+        let obj;
+        try {
+          obj = JSON.parse(raw);
+        } catch (e) {
+          lastAnalysis = { valid: false, parseError: e.message };
+          setInvalidState("Ungültiges JSON-Format", "Syntaxfehler", "Die Eingabe konnte nicht als JSON geparst werden: " + e.message, "—", "—");
+          metaContainer.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-mono">${escapeHtml(e.message)}</div>`;
+          repairBtn.disabled = true;
+          applyInnerBtn.disabled = true;
+          return;
+        }
+
+        if (!obj || typeof obj !== "object" || obj.typ !== "lernpfad-zwischenstand" || typeof obj.daten !== "string") {
+          lastAnalysis = { valid: false, obj };
+          setInvalidState(
+            "Kein gültiges Zwischenstands-Objekt",
+            "Strukturfehler",
+            "Erwartet wird ein JSON-Objekt mit typ === \"lernpfad-zwischenstand\" und dem Feld \"daten\" als String.",
+            obj && obj.code ? String(obj.code) : "fehlt",
+            "—"
+          );
+          metaContainer.innerHTML = `<p class="text-rose-700 text-xs">Pflichtfelder <code class="font-mono">typ</code> oder <code class="font-mono">daten</code> fehlen oder haben den falschen Typ.</p>`;
+          repairBtn.disabled = true;
+          applyInnerBtn.disabled = true;
+          return;
+        }
+
+        const expectedCode = pruefcode(obj.daten, salt);
+        const actualCode = String(obj.code || "");
+        const isMatch = actualCode === expectedCode;
+
+        let innerObj = null;
+        let innerParseError = null;
+        try {
+          innerObj = JSON.parse(obj.daten);
+          if (document.activeElement !== innerInput) {
+            innerInput.value = JSON.stringify(innerObj, null, 2);
+          }
+          applyInnerBtn.disabled = false;
+        } catch (e) {
+          innerParseError = e.message;
+          if (document.activeElement !== innerInput) {
+            innerInput.value = obj.daten;
+          }
+          applyInnerBtn.disabled = true;
+        }
+
+        lastAnalysis = {
+          mode: "zwischenstand",
+          valid: isMatch && !innerParseError,
+          obj,
+          innerObj,
+          actualCode,
+          expectedCode
+        };
+
+        repairBtn.disabled = false;
+
+        if (isMatch && !innerParseError) {
+          setValidState(
+            "Zwischenstand ist legitim & unverändert",
+            "✓ Prüfcode gültig",
+            "Der Prüfcode stimmt exakt mit dem Hash des eingebetteten daten-Strings überein.",
+            actualCode,
+            expectedCode
+          );
+        } else if (innerParseError) {
+          setInvalidState(
+            "Innerer daten-String ist beschädigt",
+            "✗ JSON im daten-Feld defekt",
+            "Der Hash wurde berechnet, aber der String im Feld \"daten\" ist kein gültiges JSON: " + innerParseError,
+            actualCode || "(leer)",
+            expectedCode
+          );
+        } else {
+          setInvalidState(
+            "Prüfcode stimmt NICHT überein!",
+            "✗ Ungültig / Abweichend",
+            "Der hinterlegte Code weicht vom berechneten Prüfcode ab. inde5.html würde diese Datei beim Hochladen ablehnen.",
+            actualCode || "(fehlt)",
+            expectedCode
+          );
+        }
+
+        renderZwischenstandMeta(obj, innerObj, isMatch);
+      } else {
+        // Modus: Exit-Ticket (.txt)
+        applyInnerBtn.disabled = true;
+        const m = raw.match(/([\s\S]*?)\nPRÜFCODE:\s*([A-Z0-9-]+)\s*$/);
+        if (!m) {
+          lastAnalysis = { mode: "exit", valid: false };
+          setInvalidState(
+            "Kein PRÜFCODE am Ende gefunden",
+            "✗ Formatfehler",
+            "Eine Exit-Ticket-Datei muss mit einer Zeile „PRÜFCODE: XXXXXXXXXXX“ enden.",
+            "fehlt",
+            "—"
+          );
+          metaContainer.innerHTML = `<p class="text-xs text-slate-600">Hinweis: Wenn am Ende noch kein <code class="font-mono">PRÜFCODE: ...</code> steht, kannst du unten auf „Prüfcode aktualisieren / reparieren“ klicken, um einen anzuhängen.</p>`;
+          repairBtn.disabled = false;
+          return;
+        }
+
+        const body = m[1];
+        const actualCode = m[2].trim();
+        const expectedCode = pruefcode(body, salt);
+        const isMatch = actualCode === expectedCode;
+
+        lastAnalysis = {
+          mode: "exit",
+          valid: isMatch,
+          body,
+          actualCode,
+          expectedCode
+        };
+        repairBtn.disabled = false;
+
+        if (isMatch) {
+          setValidState(
+            "Exit-Ticket-Abgabe ist legitim & unverändert",
+            "✓ Prüfcode gültig",
+            "Der Prüfcode am Ende der Textdatei stimmt exakt mit dem Inhalt überein.",
+            actualCode,
+            expectedCode
+          );
+        } else {
+          setInvalidState(
+            "Exit-Ticket-Prüfcode ist UNGÜLTIG!",
+            "✗ Ungültig / Verändert",
+            "Der Text wurde nach dem Herunterladen verändert oder der Code ist fehlerhaft.",
+            actualCode,
+            expectedCode
+          );
+        }
+
+        renderExitMeta(body, isMatch);
+      }
+    }
+
+    function setValidState(title, badge, desc, curCode, valCode) {
+      const statusCard = document.getElementById("statusCard");
+      const statusIcon = document.getElementById("statusIcon");
+      const statusTitle = document.getElementById("statusTitle");
+      const statusBadge = document.getElementById("statusBadge");
+      const statusDesc = document.getElementById("statusDesc");
+
+      statusCard.className = "bg-white rounded-2xl p-5 shadow-sm border-2 border-emerald-500 transition-colors";
+      statusIcon.className = "w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl font-extrabold shrink-0";
+      statusIcon.textContent = "✓";
+      statusTitle.textContent = title;
+      statusBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800";
+      statusBadge.textContent = badge;
+      statusDesc.textContent = desc;
+      document.getElementById("currentCodeDisplay").textContent = curCode;
+      document.getElementById("validCodeDisplay").textContent = valCode;
+    }
+
+    function setInvalidState(title, badge, desc, curCode, valCode) {
+      const statusCard = document.getElementById("statusCard");
+      const statusIcon = document.getElementById("statusIcon");
+      const statusTitle = document.getElementById("statusTitle");
+      const statusBadge = document.getElementById("statusBadge");
+      const statusDesc = document.getElementById("statusDesc");
+
+      statusCard.className = "bg-white rounded-2xl p-5 shadow-sm border-2 border-rose-500 transition-colors";
+      statusIcon.className = "w-12 h-12 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center text-2xl font-extrabold shrink-0";
+      statusIcon.textContent = "✗";
+      statusTitle.textContent = title;
+      statusBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800";
+      statusBadge.textContent = badge;
+      statusDesc.textContent = desc;
+      document.getElementById("currentCodeDisplay").textContent = curCode;
+      document.getElementById("validCodeDisplay").textContent = valCode;
+    }
+
+    // ================= METADATEN-ANZEIGE =================
+    function renderZwischenstandMeta(obj, inner, isMatch) {
+      const metaContainer = document.getElementById("metaContainer");
+      const extraKeys = Object.keys(obj).filter(k => !["typ", "gesichert", "daten", "code"].includes(k));
+
+      let etappenHtml = "<span class='text-slate-400'>Keine</span>";
+      if (inner && inner.etappen) {
+        const keys = Object.keys(inner.etappen);
+        if (keys.length) {
+          etappenHtml = keys.map(k => {
+            const e = inner.etappen[k];
+            const tasks = Object.values(e.tasks || {});
+            const doneCount = tasks.filter(t => t.done).length;
+            const mins = Math.floor((e.active || 0) / 60);
+            return `<div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs space-y-1">
+              <div class="flex justify-between font-bold text-slate-800">
+                <span>Etappe ${escapeHtml(k)} ${e.submitted ? '✅ (abgegeben)' : '⏳ (in Arbeit)'}</span>
+                <span>${mins} min aktiv</span>
+              </div>
+              <div class="text-slate-600">
+                Aufgaben erledigt: <b>${doneCount}/${tasks.length}</b> · Tab-Wechsel: <b>${e.leaves || 0}</b> · Blockiertes Einfügen: <b>${e.blocked || 0}</b>
+              </div>
+            </div>`;
+          }).join("");
+        }
+      }
+
+      metaContainer.innerHTML = `
+        <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+          <dt class="text-slate-500">Schülername (innen):</dt>
+          <dd class="font-semibold text-slate-900">${inner && inner.name ? escapeHtml(inner.name) : "—"}</dd>
+
+          <dt class="text-slate-500">Gesichert am:</dt>
+          <dd class="font-semibold text-slate-900">${obj.gesichert ? escapeHtml(obj.gesichert) : "—"}</dd>
+
+          <dt class="text-slate-500">Nachteilsausgleich:</dt>
+          <dd class="font-semibold text-slate-900">${inner ? (inner.nta ? "Ja (70 %)" : "Nein") : "—"}</dd>
+
+          <dt class="text-slate-500">Rang / Abzeichen:</dt>
+          <dd class="font-semibold text-slate-900">${inner && inner.lastRang ? escapeHtml(inner.lastRang) : "—"} (${inner && inner.seenBadges ? inner.seenBadges.length : 0} Abzeichen)</dd>
+
+          <dt class="text-slate-500">Zusatzfelder außen:</dt>
+          <dd class="font-mono text-slate-700">${extraKeys.length ? escapeHtml(extraKeys.join(", ")) : "keine (Standard-Export)"}</dd>
+        </dl>
+        <div class="pt-2 border-t border-slate-100 space-y-2">
+          <div class="text-xs font-semibold text-slate-600">Enthaltene Etappen:</div>
+          ${etappenHtml}
+        </div>
+      `;
+    }
+
+    function renderExitMeta(body) {
+      const metaContainer = document.getElementById("metaContainer");
+      const getField = (re) => {
+        const m = body.match(re);
+        return m ? m[1].trim() : "—";
+      };
+      const name = getField(/^Name:\s*(.+)$/m);
+      const login = getField(/^Login:\s*(.+)$/m);
+      const etappe = getField(/^Etappe:\s*(.+)$/m);
+      const abgabe = getField(/^Abgabe:\s*(.+)$/m);
+      const zeit = getField(/^Aktive Arbeitszeit:\s*(.+)$/m);
+      const exitErg = getField(/^Exit-Ticket:\s*(.+)$/m);
+
+      metaContainer.innerHTML = `
+        <dl class="grid grid-cols-1 gap-y-2 text-xs">
+          <div class="flex justify-between gap-2 border-b border-slate-100 pb-1">
+            <dt class="text-slate-500">Name:</dt>
+            <dd class="font-semibold text-slate-900 text-right">${escapeHtml(name)}</dd>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-slate-100 pb-1">
+            <dt class="text-slate-500">Login:</dt>
+            <dd class="font-mono text-slate-800 text-right">${escapeHtml(login)}</dd>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-slate-100 pb-1">
+            <dt class="text-slate-500">Etappe:</dt>
+            <dd class="font-semibold text-slate-900 text-right">${escapeHtml(etappe)}</dd>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-slate-100 pb-1">
+            <dt class="text-slate-500">Abgabezeitpunkt:</dt>
+            <dd class="font-semibold text-slate-900 text-right">${escapeHtml(abgabe)}</dd>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-slate-100 pb-1">
+            <dt class="text-slate-500">Arbeitszeit:</dt>
+            <dd class="font-semibold text-slate-900 text-right">${escapeHtml(zeit)}</dd>
+          </div>
+          <div class="pt-1">
+            <dt class="text-slate-500 mb-0.5">Ergebnis:</dt>
+            <dd class="font-bold text-forest-900 bg-emerald-50 border border-emerald-200 rounded-lg p-2">${escapeHtml(exitErg)}</dd>
+          </div>
+        </dl>
+      `;
+    }
+
+    // ================= REPARIEREN & AKTUALISIEREN =================
+    function applyInnerDataChanges() {
+      if (currentMode !== "zwischenstand" || !lastAnalysis || !lastAnalysis.obj) return;
+      const innerText = document.getElementById("innerJsonInput").value;
+      const innerErr = document.getElementById("innerJsonErr");
+      let parsedInner;
+      try {
+        parsedInner = JSON.parse(innerText);
+      } catch (e) {
+        innerErr.textContent = "JSON-Syntaxfehler im inneren daten-Editor: " + e.message;
+        innerErr.classList.remove("hidden");
+        return showToast("Fehler im inneren JSON.", "bad");
+      }
+      innerErr.classList.add("hidden");
+
+      const compactDaten = JSON.stringify(parsedInner);
+      const salt = document.getElementById("saltInput").value;
+      const newCode = pruefcode(compactDaten, salt);
+      const strict = document.getElementById("strictFormatCb").checked;
+
+      let outObj;
+      if (strict) {
+        outObj = {
+          typ: "lernpfad-zwischenstand",
+          gesichert: lastAnalysis.obj.gesichert || formatNow(),
+          daten: compactDaten,
+          code: newCode
+        };
+      } else {
+        outObj = Object.assign({}, lastAnalysis.obj, {
+          daten: compactDaten,
+          code: newCode
+        });
+      }
+
+      document.getElementById("rawInput").value = JSON.stringify(outObj, null, 2);
+      analyzeInput();
+      showToast("Inneres JSON übernommen & neuer Prüfcode berechnet!", "good");
+    }
+
+    function repairAndUpdate() {
+      const raw = document.getElementById("rawInput").value;
+      const salt = document.getElementById("saltInput").value;
+      if (!raw.trim()) return;
+
+      if (currentMode === "zwischenstand") {
+        let obj;
+        try {
+          obj = JSON.parse(raw);
+        } catch (e) {
+          return showToast("Ungültiges JSON – kann nicht repariert werden.", "bad");
+        }
+        if (!obj || obj.typ !== "lernpfad-zwischenstand" || typeof obj.daten !== "string") {
+          return showToast("Kein gültiges Zwischenstands-Objekt.", "bad");
+        }
+
+        const newCode = pruefcode(obj.daten, salt);
+        const strict = document.getElementById("strictFormatCb").checked;
+        let outObj;
+
+        if (strict) {
+          outObj = {
+            typ: "lernpfad-zwischenstand",
+            gesichert: obj.gesichert || formatNow(),
+            daten: obj.daten,
+            code: newCode
+          };
+        } else {
+          outObj = Object.assign({}, obj, { code: newCode });
+        }
+
+        document.getElementById("rawInput").value = JSON.stringify(outObj, null, 2);
+        analyzeInput();
+        showToast(`Prüfcode erfolgreich aktualisiert: ${newCode}`, "good");
+      } else {
+        const m = raw.match(/([\s\S]*?)\nPRÜFCODE:\s*([A-Z0-9-]+)\s*$/);
+        const body = m ? m[1] : raw.replace(/\s+$/, "");
+        const newCode = pruefcode(body, salt);
+        document.getElementById("rawInput").value = `${body}\nPRÜFCODE: ${newCode}`;
+        analyzeInput();
+        showToast(`Exit-Ticket-Prüfcode aktualisiert: ${newCode}`, "good");
+      }
+    }
+
+    function copyRawOutput() {
+      const val = document.getElementById("rawInput").value;
+      if (!val.trim()) return;
+      copyTextValue(val, "Vollständiger Datei-Inhalt kopiert!");
+    }
+
+    function downloadOutput() {
+      const val = document.getElementById("rawInput").value;
+      if (!val.trim()) return;
+
+      let filename = loadedFileName;
+      if (!filename) {
+        if (currentMode === "zwischenstand") {
+          let studentName = "Schueler";
+          try {
+            const obj = JSON.parse(val);
+            const inner = JSON.parse(obj.daten);
+            if (inner && inner.name) studentName = inner.name.replace(/\s+/g, "_");
+          } catch (e) {}
+          filename = `Zwischenstand_${studentName}.json`;
+        } else {
+          filename = "Abgabe_ExitTicket.txt";
+        }
+      }
+
+      const mime = currentMode === "zwischenstand" ? "application/json;charset=utf-8" : "text/plain;charset=utf-8";
+      const blob = new Blob([val], { type: mime });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`Datei „${filename}“ heruntergeladen.`, "good");
+    }
+
+    function formatNow() {
+      const d = new Date();
+      const p = n => String(n).padStart(2, "0");
+      return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    function clearAll() {
+      loadedFileName = "";
+      document.getElementById("fileNameLabel").textContent = "Unterstützt .json und .txt Dateien aus dem Deutsch-Lernpfad";
+      document.getElementById("rawInput").value = "";
+      document.getElementById("innerJsonInput").value = "";
+      analyzeInput();
+    }
+
+    function loadExampleData() {
+      if (currentMode === "zwischenstand") {
+        const sampleInner = JSON.stringify({
+          name: "Max Mustermann",
+          nta: false,
+          etappen: {
+            1: {
+              start: 1795600000000,
+              active: 1420,
+              leaves: 0,
+              blocked: 0,
+              tasks: {
+                e1s1t2: { ans: [0, 1, 2, 0, 1, 2, 0], tries: 1, done: true, pts: 7, max: 7, res: [true, true, true, true, true, true, true], first: 7 }
+              },
+              exit: null,
+              training: { n: 3, ok: 3 },
+              submitted: false
+            }
+          },
+          seenBadges: ["start"],
+          lastRang: "Grillen-Neuling",
+          frei: []
+        });
+        const sample = {
+          typ: "lernpfad-zwischenstand",
+          gesichert: formatNow(),
+          daten: sampleInner,
+          code: "FALSCHER123"
+        };
+        document.getElementById("rawInput").value = JSON.stringify(sample, null, 2);
+      } else {
+        const body = [
+          "=== DEUTSCH-LERNPFAD KLASSE 7b – ABGABE ===",
+          "Name: Max Mustermann",
+          "Login: max@mustermann.lt",
+          "Etappe: 1 – Fabeln I: Merkmale, Aufbau, Lehre",
+          "Start: 25.11.2026 10:15",
+          "Abgabe: 25.11.2026 11:02",
+          "Aktive Arbeitszeit: 38 min (Richtwert: 35 min)",
+          "Tab-Wechsel / Verlassen: 0",
+          "Blockierte Einfügeversuche: 0",
+          "Stationen erledigt: 8/8",
+          "Übungsaufgaben (automatisch): 42/45 Punkte",
+          "Zusatztraining: 5/5 richtig",
+          "Exit-Ticket: 11/12 Punkte (92 %) -> Note 2",
+          "",
+          "--- Texte ---"
+        ].join("\n");
+        document.getElementById("rawInput").value = `${body}\nPRÜFCODE: UNGUELTIG00`;
+      }
+      analyzeInput();
+      showToast("Beispieldaten mit absichtlich falschem Code geladen.", "info");
+    }
+
+    // Initialisierung
+    analyzeInput();
+  </script>
+</body>
+</html>
